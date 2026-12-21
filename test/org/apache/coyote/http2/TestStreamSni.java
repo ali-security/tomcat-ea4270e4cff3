@@ -157,6 +157,41 @@ public class TestStreamSni {
     }
 
 
+    /**
+     * Without an authority the request is mapped to the default host without
+     * any SNI check so an authority is required.
+     */
+    @Test(expected=ConnectionException.class)
+    public void testNoAuthorityIsRejected() throws Exception {
+        Stream stream = startRequest(createHandler("localhost", true, true));
+        stream.receivedEndOfHeaders();
+    }
+
+
+    /**
+     * A request with a Host header but no :authority is valid HTTP/2. The Host
+     * header provides the authority.
+     */
+    @Test
+    public void testHostMatchesSniIsAllowed() throws Exception {
+        Stream stream = startRequest(createHandler("localhost", true, true));
+        stream.emitHeader("host", "localhost:8443");
+        Assert.assertTrue(stream.receivedEndOfHeaders());
+    }
+
+
+    @Test
+    public void testHostDoesNotMatchSniIsRejected() throws Exception {
+        Stream stream = startRequest(createHandler("localhost", true, true));
+        try {
+            stream.emitHeader("host", "foobar");
+            Assert.fail("The Host [foobar] must not be accepted with the SNI host name [localhost]");
+        } catch (HpackException expected) {
+            // Expected
+        }
+    }
+
+
     @Test
     public void testAuthorityMatchesSniIsAllowed() throws Exception {
         Stream stream = startRequest(createHandler("localhost", true, true));
