@@ -44,6 +44,13 @@ public class TestHttp2Overhead extends Http2TestBase {
             for (int i = 0; i < ATTACK_FRAME_COUNT; i++) {
                 sendSettings(0, false, new SettingValue(Setting.MAX_FRAME_SIZE.getId(),
                         ConnectionSettingsBase.DEFAULT_MAX_FRAME_SIZE));
+                // Read the reply before the next write. Writing to a
+                // connection the server has closed can reset it and discard
+                // the unread GOAWAY.
+                parser.readFrame(true);
+                if (output.getTrace().contains("0-Goaway-")) {
+                    break;
+                }
             }
             sendPing(0, false, PING_PAYLOAD);
         } catch (IOException ioe) {
