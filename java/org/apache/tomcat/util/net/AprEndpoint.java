@@ -2615,6 +2615,12 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
+        public synchronized void close() throws IOException {
+            super.close();
+        }
+
+
+        @Override
         protected void doClose() {
             try {
                 getEndpoint().getHandler().release(this);
@@ -2828,7 +2834,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
-        protected void populateRemoteAddr() {
+        protected synchronized void populateRemoteAddr() {
             if (isClosed()) {
                 return;
             }
@@ -2843,7 +2849,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
-        protected void populateRemoteHost() {
+        protected synchronized void populateRemoteHost() {
             if (isClosed()) {
                 return;
             }
@@ -2861,7 +2867,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
-        protected void populateRemotePort() {
+        protected synchronized void populateRemotePort() {
             if (isClosed()) {
                 return;
             }
@@ -2877,7 +2883,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
-        protected void populateLocalName() {
+        protected synchronized void populateLocalName() {
             if (isClosed()) {
                 return;
             }
@@ -2892,7 +2898,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
-        protected void populateLocalAddr() {
+        protected synchronized void populateLocalAddr() {
             if (isClosed()) {
                 return;
             }
@@ -2907,7 +2913,7 @@ public class AprEndpoint extends AbstractEndpoint<Long> implements SNICallBack {
 
 
         @Override
-        protected void populateLocalPort() {
+        protected synchronized void populateLocalPort() {
             if (isClosed()) {
                 return;
             }
