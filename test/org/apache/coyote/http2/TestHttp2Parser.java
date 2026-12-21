@@ -437,7 +437,7 @@ public class TestHttp2Parser {
         }
 
         @Override
-        public ByteBuffer startRequestBodyFrame(int streamId, int payloadSize) {
+        public ByteBuffer startRequestBodyFrame(int streamId, int payloadSize, boolean endOfStream) {
             return null;
         }
 
