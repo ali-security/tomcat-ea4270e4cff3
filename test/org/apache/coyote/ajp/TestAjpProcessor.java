@@ -33,6 +33,95 @@ import org.apache.catalina.startup.Tomcat;
 public class TestAjpProcessor extends AjpBaseTest {
 
     /*
+     * When a request is rejected before the request body is read, the body
+     * packet that the proxy has already sent must not be processed as the start
+     * of a new AJP request.
+     */
+    @Test(timeout = 60000)
+    public void testUnreadBodyPacketAfterRejectedRequest() throws Exception {
+
+        RecordingServlet servlet = startTomcat();
+
+        SimpleAjpClient ajpClient = new SimpleAjpClient();
+        ajpClient.setPort(getPort());
+        ajpClient.connect();
+
+        int bodyLength = 514;
+        byte[] body = createInjectedRequestBody(ajpClient, bodyLength);
+
+        // The request is rejected because of the invalid host name
+        ajpClient.setMethod("POST");
+        ajpClient.setUri("/rejected");
+        TesterAjpMessage forwardMessage = ajpClient.createForwardMessage();
+        forwardMessage.addHeader("Host", "invalid_host");
+        forwardMessage.addHeader("Content-Length", Integer.toString(bodyLength));
+        forwardMessage.end();
+
+        TesterAjpMessage responseHeaders =
+                ajpClient.sendMessage(forwardMessage, ajpClient.createBodyMessage(body));
+        TestAbstractAjpProcessor.validateResponseHeaders(responseHeaders, 400, "400");
+        // End of response. The connection is not to be re-used.
+        Assert.assertFalse(readToEndOfResponse(ajpClient));
+
+        // The connection should now be closed without any further messages
+        assertConnectionClosed(ajpClient);
+
+        Assert.assertFalse("The unread body packet was processed as a request: " +
+                servlet.getUris(), servlet.getUris().contains("/injected"));
+
+        ajpClient.disconnect();
+    }
+
+
+    /*
+     * When a request is rejected while the request headers are being processed
+     * - here because there are too many headers - the Content-Length header may
+     * not have been processed yet. The body packet that the proxy has already
+     * sent must not be processed as the start of a new AJP request.
+     */
+    @Test(timeout = 60000)
+    public void testUnreadBodyPacketAfterTooManyHeaders() throws Exception {
+
+        Tomcat tomcat = getTomcatInstance();
+        // Only allow a single header so the Content-Length header is rejected
+        Assert.assertTrue(tomcat.getConnector().setProperty("maxHeaderCount", "1"));
+
+        RecordingServlet servlet = startTomcat();
+
+        SimpleAjpClient ajpClient = new SimpleAjpClient();
+        ajpClient.setPort(getPort());
+        ajpClient.connect();
+
+        int bodyLength = 514;
+        byte[] body = createInjectedRequestBody(ajpClient, bodyLength);
+
+        // The request is rejected because it has too many headers
+        ajpClient.setMethod("POST");
+        ajpClient.setUri("/rejected");
+        TesterAjpMessage forwardMessage = ajpClient.createForwardMessage();
+        forwardMessage.addHeader("X-Test", "value");
+        forwardMessage.addHeader("Content-Length", Integer.toString(bodyLength));
+        forwardMessage.end();
+
+        TesterAjpMessage responseHeaders =
+                ajpClient.sendMessage(forwardMessage, ajpClient.createBodyMessage(body));
+        TestAbstractAjpProcessor.validateResponseHeaders(responseHeaders, 500, "500");
+        // End of response. The connection is not to be re-used.
+        Assert.assertFalse(readToEndOfResponse(ajpClient));
+
+        // The connection should now be closed without any further messages
+        assertConnectionClosed(ajpClient);
+
+        Assert.assertFalse("The unread body packet was processed as a request: " +
+                servlet.getUris(), servlet.getUris().contains("/injected"));
+        Assert.assertFalse("The rejected request was processed: " + servlet.getUris(),
+                servlet.getUris().contains("/rejected"));
+
+        ajpClient.disconnect();
+    }
+
+
+    /*
      * When a request that declares a request body is rejected before the body
      * is read, the processing thread must not block waiting for a body packet
      * that the proxy may never send (e.g. because the end user never provided
@@ -74,6 +163,9 @@ public class TestAjpProcessor extends AjpBaseTest {
         Assert.assertTrue("The processing thread blocked waiting for the request body for [" +
                 durationMillis + "] ms", durationMillis < 10000);
 
+        // The connection should now be closed without any further messages
+        assertConnectionClosed(ajpClient);
+
         Assert.assertFalse("The rejected request was processed: " + servlet.getUris(),
                 servlet.getUris().contains("/rejected"));
 
@@ -98,6 +190,28 @@ public class TestAjpProcessor extends AjpBaseTest {
 
 
     /*
+     * Build the body of the first body packet so that, if it is read as the
+     * next AJP message, it is a valid forward request for /injected. The two
+     * byte chunk length (514 = 0x0202) is read as the message type
+     * (FORWARD_REQUEST) and the method (GET) and the data that follows is read
+     * as the remainder of the forward request.
+     */
+    private static byte[] createInjectedRequestBody(SimpleAjpClient ajpClient, int bodyLength) {
+        ajpClient.setMethod("GET");
+        ajpClient.setUri("/injected");
+        TesterAjpMessage injectedMessage = ajpClient.createForwardMessage();
+        injectedMessage.end();
+        byte[] injectedBuffer = injectedMessage.getBuffer();
+        // Skip the 4 byte header, the message type and the method
+        int injectedLength = injectedMessage.getLen() - 6;
+        Assert.assertTrue(injectedLength <= bodyLength);
+        byte[] body = new byte[bodyLength];
+        System.arraycopy(injectedBuffer, 6, body, 0, injectedLength);
+        return body;
+    }
+
+
+    /*
      * Reads any remaining messages of the current response up to and including
      * the end of response message and returns the reuse flag of that message.
      */
@@ -110,6 +224,16 @@ public class TestAjpProcessor extends AjpBaseTest {
             }
             // Ignore any response body chunks
             Assert.assertEquals(Constants.JK_AJP13_SEND_BODY_CHUNK, type);
+        }
+    }
+
+
+    private static void assertConnectionClosed(SimpleAjpClient ajpClient) {
+        try {
+            ajpClient.readMessage();
+            Assert.fail("Unexpected message received. The connection should have been closed");
+        } catch (IOException expected) {
+            // Expected
         }
     }
 
