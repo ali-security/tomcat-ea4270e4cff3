@@ -103,6 +103,71 @@ public class TestAbstractEndpointSni {
 
 
     /**
+     * Host names are case insensitive. A protocol host name that only differs
+     * in case from the configured host name must not be able to fall back to
+     * the default SSLHostConfig.
+     */
+    @Test
+    public void testHostCaseDoesNotBypassCheck() {
+        AbstractEndpoint<?> endpoint = createEndpoint(true);
+        addSslHostConfig(endpoint, "localhost");
+        addSslHostConfig(endpoint, "foobar");
+
+        Assert.assertFalse(endpoint.checkSni(null, "FOOBAR"));
+        Assert.assertFalse(endpoint.checkSni(null, "FooBar"));
+        Assert.assertFalse(endpoint.checkSni("localhost", "FOOBAR"));
+        Assert.assertFalse(endpoint.checkSni("unknown", "FOOBAR"));
+        Assert.assertTrue(endpoint.checkSni("FOOBAR", "foobar"));
+    }
+
+
+    /**
+     * An SSLHostConfig configured with upper case in its host name has to be
+     * found by the (lower case) SNI and protocol host names. Otherwise the
+     * lookup falls back to the default SSLHostConfig and the strict SNI check
+     * can be bypassed.
+     */
+    @Test
+    public void testUpperCaseConfiguredHostName() {
+        AbstractEndpoint<?> endpoint = createEndpoint(true);
+        addSslHostConfig(endpoint, "localhost");
+        addSslHostConfig(endpoint, "Secure.Example.com");
+        SSLHostConfig secure = endpoint.getSSLHostConfig("secure.example.com");
+
+        Assert.assertEquals("secure.example.com", secure.getHostName());
+        Assert.assertNotSame(endpoint.getSSLHostConfig(null), secure);
+
+        Assert.assertTrue(endpoint.checkSni("secure.example.com", "Secure.Example.com"));
+        Assert.assertTrue(endpoint.checkSni("secure.example.com", "SECURE.EXAMPLE.COM"));
+        Assert.assertFalse(endpoint.checkSni(null, "Secure.Example.com"));
+        Assert.assertFalse(endpoint.checkSni(null, "secure.example.com"));
+        Assert.assertFalse(endpoint.checkSni("localhost", "Secure.Example.com"));
+        Assert.assertFalse(endpoint.checkSni("unknown", "SECURE.example.com"));
+
+        // Remove and reload use the same case insensitive look up
+        endpoint.reloadSslHostConfig("SECURE.EXAMPLE.COM");
+        Assert.assertSame(secure, endpoint.removeSslHostConfig("Secure.Example.Com"));
+        Assert.assertNotSame(endpoint.getSSLHostConfig("secure.example.com"), secure);
+    }
+
+
+    /**
+     * The default SSLHostConfig name is case insensitive too.
+     */
+    @Test
+    public void testUpperCaseDefaultSSLHostConfigName() {
+        AbstractEndpoint<?> endpoint = createEndpoint(true);
+        addSslHostConfig(endpoint, "localhost");
+        addSslHostConfig(endpoint, "Foobar");
+        endpoint.setDefaultSSLHostConfigName("FooBar");
+
+        Assert.assertEquals("foobar", endpoint.getDefaultSSLHostConfigName());
+        Assert.assertTrue(endpoint.checkSni(null, "FOOBAR"));
+        Assert.assertFalse(endpoint.checkSni(null, "localhost"));
+    }
+
+
+    /**
      * Absolute (trailing period) host names are the same host as the relative
      * form.
      */

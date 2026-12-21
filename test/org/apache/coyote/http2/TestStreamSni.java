@@ -130,6 +130,18 @@ public class TestStreamSni {
 
 
     @Test
+    public void testAuthorityDifferentCaseIsRejected() throws Exception {
+        Stream stream = startRequest(createHandler(null, true, true));
+        try {
+            stream.emitHeader(":authority", "FOOBAR");
+            Assert.fail("The :authority [FOOBAR] must not be accepted without SNI");
+        } catch (HpackException expected) {
+            // Expected
+        }
+    }
+
+
+    @Test
     public void testAuthorityTrailingPeriod() throws Exception {
         Stream stream = startRequest(createHandler("localhost", true, true));
         stream.emitHeader(":authority", "localhost.:8443");

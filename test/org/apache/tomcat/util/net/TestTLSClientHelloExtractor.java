@@ -74,6 +74,17 @@ public class TestTLSClientHelloExtractor {
     }
 
 
+    @Test
+    public void testSniHostNameLowerCase() throws IOException {
+        TLSClientHelloExtractor extractor =
+                new TLSClientHelloExtractor(createClientHello("LocalHost"));
+        Assert.assertEquals(ExtractorResult.COMPLETE, extractor.getResult());
+        // Host names are case insensitive and SSLHostConfig lookups are made
+        // in lower case so the SNI host name must be lower case too
+        Assert.assertEquals("localhost", extractor.getSNIValue());
+    }
+
+
     @Test(expected=IOException.class)
     public void testSniHostNameTrailingPeriod() throws IOException {
         // RFC 6066 does not permit a trailing period in the SNI host name
